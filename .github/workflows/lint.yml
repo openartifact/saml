@@ -6,15 +6,23 @@ on:
   pull_request:
     branches: [ 'main' ]
 
+permissions:
+  contents: read
+  pull-requests: read # only-new-issues reads the pull request's diff
+
 jobs:
   golangci:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          go-version: stable
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.x'
       - name: golangci-lint
-        uses: golangci/golangci-lint-action@v7
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
-          version: v2.0
+          version: v2.15.0
+          # Findings in upstream's code stay as they are, to keep the fork's diff small.
+          only-new-issues: true

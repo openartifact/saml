@@ -2,7 +2,9 @@ package saml
 
 import (
 	"bytes"
+	"crypto"
 	"crypto/rsa"
+	"crypto/sha1" //nolint:gosec // the signature method under test
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/xml"
@@ -299,11 +301,19 @@ func TestSPCanProduceSignedRequestRedirectBinding(t *testing.T) {
 
 			redirectURL, err := s.MakeRedirectAuthenticationRequest("relayState")
 			assert.Assert(t, err)
-			// Signature we check against in the query string was validated with
-			// https://www.samltool.com/validate_authn_req.php . Once we add
-			// support for validating signed AuthN requests in the IDP implementation
-			// we can switch to testing using that.
-			golden.Assert(t, redirectURL.RawQuery, t.Name()+"_queryString")
+			// The signature covers the query string up to the Signature parameter.
+			// The compressed request in it differs between Go versions, so verify
+			// the signature instead of comparing it with a recorded one.
+			signed, encodedSignature, ok := strings.Cut(redirectURL.RawQuery, "&Signature=")
+			assert.Assert(t, ok, "no Signature in %s", redirectURL.RawQuery)
+			assert.Check(t, strings.HasPrefix(signed, "SAMLRequest="))
+			assert.Check(t, strings.HasSuffix(signed, "&RelayState=relayState&SigAlg="+url.QueryEscape(dsig.RSASHA1SignatureMethod)))
+			unescapedSignature, err := url.QueryUnescape(encodedSignature)
+			assert.Assert(t, err)
+			signature, err := base64.StdEncoding.DecodeString(unescapedSignature)
+			assert.Assert(t, err)
+			digest := sha1.Sum([]byte(signed)) //nolint:gosec // the signature method under test
+			assert.Check(t, rsa.VerifyPKCS1v15(&test.Key.PublicKey, crypto.SHA1, digest[:], signature))
 
 			decodedRequest, err := testsaml.ParseRedirectRequest(redirectURL)
 			assert.Check(t, err)
